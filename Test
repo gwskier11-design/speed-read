@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SwiftRead - Speed Reader</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --accent: #ef4444;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --primary: #3b82f6;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Reader UI */
+        #reader-container {
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+            display: none;
+        }
+
+        .redicle {
+            position: relative;
+            background: var(--card);
+            height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            border-top: 2px solid var(--accent);
+            border-bottom: 2px solid var(--accent);
+        }
+
+        /* Focus lines / crosshairs */
+        .redicle::before,
+        .redicle::after {
+            content: '';
+            position: absolute;
+            left: 35%;
+            /* Fixed focal point */
+            width: 2px;
+            height: 15px;
+            background: var(--accent);
+        }
+
+        .redicle::before {
+            top: 0;
+        }
+
+        .redicle::after {
+            bottom: 0;
+        }
+
+        .word-display {
+            display: inline-block;
+            white-space: pre;
+            text-align: left;
+            width: 100%;
+            padding-left: 35%;
+            /* Align ORP to the focal line */
+            box-sizing: border-box;
+            transform: translateX(-0.5ch);
+            /* Fine-tune centering of the red letter */
+        }
+
+        .orp {
+            color: var(--accent);
+        }
+
+        /* Setup UI */
+        #setup-container {
+            width: 90%;
+            max-width: 800px;
+            background: var(--card);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        textarea {
+            width: 100%;
+            height: 300px;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            color: var(--text);
+            padding: 15px;
+            font-size: 16px;
+            resize: none;
+            margin-bottom: 20px;
+            box-sizing: border-box;
+        }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            justify-content: center;
+            margin-top: 30px;
+        }
+
+        button {
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #2563eb;
+            transform: translateY(-2px);
+        }
+
+        .btn-secondary {
+            background: #334155;
+            color: white;
+        }
+
+        input[type="range"] {
+            width: 200px;
+            cursor: pointer;
+        }
+
+        .stats {
+            margin-top: 10px;
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        .progress-container {
+            width: 100%;
+            height: 6px;
+            background: #334155;
+            border-radius: 3px;
+            margin: 20px 0;
+            overflow: hidden;
+        }
+
+        #progress-bar {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+
+        kbd {
+            background: #475569;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- SETUP SCREEN -->
+    <div id="setup-container">
+        <h1 style="margin-top:0">SwiftRead</h1>
+        <p style="color:var(--text-muted)">Paste your text below to start speed reading.</p>
+        <textarea id="input-text" placeholder="Paste your article, book chapter, or notes here..."></textarea>
+        <div class="controls">
+            <button class="btn-primary" onclick="startReader()">Start Reading</button>
+            <div style="display:flex; align-items:center; gap:10px">
+                <span id="wpm-display">400 WPM</span>
+                <input type="range" id="wpm-slider" min="100" max="1000" step="50" value="400"
+                    oninput="updateWPM(this.value)">
+            </div>
+        </div>
+    </div>
+
+    <!-- READER SCREEN -->
+    <div id="reader-container">
+        <div class="redicle">
+            <div id="word-output" class="word-display">Ready</div>
+        </div>
+
+        <div class="progress-container">
+            <div id="progress-bar"></div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-secondary" onclick="changeWord(-10)">-10s</button>
+            <button id="play-pause-btn" class="btn-primary" onclick="togglePlay()">Pause</button>
+            <button class="btn-secondary" onclick="exitReader()">Edit Text</button>
+        </div>
+
+        <div class="stats">
+            <span id="current-word-idx">0</span> / <span id="total-words">0</span> words |
+            Est. <span id="time-remaining">0</span>s left
+        </div>
+
+        <p style="color:var(--text-muted); font-size:12px; margin-top:20px;">
+            <kbd>Space</kbd> Play/Pause &nbsp; <kbd>←/→</kbd> Skip &nbsp; <kbd>↑/↓</kbd> WPM &nbsp; <kbd>Esc</kbd> Exit
+        </p>
+    </div>
+
+    <script>
+        let words = [];
+        let currentIndex = 0;
+        let isPlaying = false;
+        let wpm = 400;
+        let timer = null;
+
+        const setupUI = document.getElementById('setup-container');
+        const readerUI = document.getElementById('reader-container');
+        const wordOutput = document.getElementById('word-output');
+        const progressBar = document.getElementById('progress-bar');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+
+        function startReader() {
+            const text = document.getElementById('input-text').value.trim();
+            if (!text) return alert("Please paste some text first!");
+
+            // Split by whitespace and filter out empty strings
+            words = text.split(/\s+/);
+            currentIndex = 0;
+            document.getElementById('total-words').innerText = words.length;
+
+            setupUI.style.display = 'none';
+            readerUI.style.display = 'block';
+
+            isPlaying = true;
+            play();
+        }
+
+        function exitReader() {
+            stop();
+            setupUI.style.display = 'block';
+            readerUI.style.display = 'none';
+        }
+
+        function updateWPM(val) {
+            wpm = val;
+            document.getElementById('wpm-display').innerText = `${wpm} WPM`;
+            if (isPlaying) {
+                clearTimeout(timer);
+                play();
+            }
+        }
+
+        function getORPIndex(word) {
+            const len = word.length;
+            if (len <= 1) return 0;
+            if (len <= 3) return 1;
+            if (len <= 5) return 2;
+            if (len <= 9) return 3;
+            return 4;
+        }
+
+        function formatWord(word) {
+            // Remove non-printable characters for display
+            const cleanWord = word.replace(/[\n\r]/g, '');
+            const orpIdx = getORPIndex(cleanWord);
+
+            let html = "";
+            for (let i = 0; i < cleanWord.length; i++) {
+                if (i === orpIdx) {
+                    html += `<span class="orp">${cleanWord[i]}</span>`;
+                } else {
+                    html += cleanWord[i];
+                }
+            }
+            return html;
+        }
+
+        function play() {
+            if (currentIndex >= words.length) {
+                isPlaying = false;
+                playPauseBtn.innerText = "Restart";
+                return;
+            }
+
+            const word = words[currentIndex];
+            wordOutput.innerHTML = formatWord(word);
+
+            // Update UI
+            const progress = (currentIndex / words.length) * 100;
+            progressBar.style.width = `${progress}%`;
+            document.getElementById('current-word-idx').innerText = currentIndex + 1;
+
+            const remaining = Math.round(((words.length - currentIndex) / wpm) * 60);
+            document.getElementById('time-remaining').innerText = remaining;
+
+            // Calculate delay
+            let baseDelay = 60000 / wpm;
+
+            // Punctuation slowing
+            if (word.endsWith('.') || word.endsWith('!') || word.endsWith('?')) baseDelay *= 2.5;
+            else if (word.endsWith(',') || word.endsWith(';') || word.endsWith(':')) baseDelay *= 1.5;
+
+            // Long word slowing
+            if (word.length > 8) baseDelay *= 1.2;
+
+            currentIndex++;
+            timer = setTimeout(play, baseDelay);
+        }
+
+        function stop() {
+            isPlaying = false;
+            clearTimeout(timer);
+            playPauseBtn.innerText = "Play";
+        }
+
+        function togglePlay() {
+            if (isPlaying) {
+                stop();
+            } else {
+                if (currentIndex >= words.length) currentIndex = 0;
+                isPlaying = true;
+                playPauseBtn.innerText = "Pause";
+                play();
+            }
+        }
+
+        function changeWord(delta) {
+            currentIndex = Math.max(0, Math.min(words.length - 1, currentIndex + delta));
+            if (!isPlaying) {
+                wordOutput.innerHTML = formatWord(words[currentIndex]);
+            }
+        }
+
+        // Keyboard Controls
+        window.addEventListener('keydown', (e) => {
+            if (readerUI.style.display === 'block') {
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    togglePlay();
+                }
+                if (e.code === 'ArrowLeft') changeWord(-10);
+                if (e.code === 'ArrowRight') changeWord(10);
+                if (e.code === 'ArrowUp') updateWPM(Math.min(1000, parseInt(wpm) + 50));
+                if (e.code === 'ArrowDown') updateWPM(Math.max(100, parseInt(wpm) - 50));
+                if (e.code === 'Escape') exitReader();
+            }
+        });
+    </script>
+</body>
+
+</html>
